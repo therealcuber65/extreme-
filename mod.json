@@ -11,7 +11,7 @@
 	"description": "In-game main level editor and live sync for TheCuber GDPS",
 	"repository": "https://github.com",
 	"dependencies": {
-		"geode.node-ids": ">=v1.24.1"
+		"geode.node-ids": ">=v1.23.0"
 	},
 	"settings": {
 		"github-token": {
