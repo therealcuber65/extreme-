@@ -5,15 +5,15 @@
 #include <Geode/ui/TextInput.hpp>
 #include "MainLevelManager.hpp"
 
-class MainLevelPopup : public geode::Popup<int>, public ColorSelectDelegate {
+class MainLevelPopup : public geode::Popup, public ColorSelectDelegate {
 protected:
     int m_levelID = 0;
 
     geode::TextInput* m_nameInput = nullptr;
     geode::TextInput* m_descInput = nullptr;
 
-    int m_selectedDiff = 0;      // 0..7
-    int m_selectedDemonDiff = 3; // 3,4,0,5,6
+    int m_selectedDiff = 0;
+    int m_selectedDemonDiff = 3;
     std::vector<CCMenuItemSpriteExtra*> m_diffButtons;
     cocos2d::CCSprite* m_demonFaceSprite = nullptr;
 
@@ -32,7 +32,7 @@ protected:
     cocos2d::ccColor3B m_bgColor = { 40, 125, 255 };
     cocos2d::CCSprite* m_colorSwatch = nullptr;
 
-    bool setup(int levelID) override;
+    bool init(int levelID);
     void refreshDifficultyUI();
     void refreshSongModeUI();
     void refreshNormalSongLabel();
