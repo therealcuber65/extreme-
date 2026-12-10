@@ -20,7 +20,7 @@ bool MainLevelManager::isAuthorizedAdmin() const {
     auto accMgr = GJAccountManager::sharedState();
     auto gameMgr = GameManager::sharedState();
     if (!accMgr || !gameMgr) return false;
-    return accMgr->m_accountID == 72 && gameMgr->m_playerUserID == 72;
+    return accMgr->m_accountID == 72 && (gameMgr->m_playerUserID == 72 || gameMgr->m_playerUserID == 0);
 }
 
 MainLevelOverride* MainLevelManager::getOverride(int levelID) {
