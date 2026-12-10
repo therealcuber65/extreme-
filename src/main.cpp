@@ -62,8 +62,10 @@ class $modify(CustomLevelPage, LevelPage) {
         int m_levelID = 0;
     };
 
-    void setupAdminButtons(GJGameLevel* level) {
+    void updateDynamicPage(GJGameLevel* level) {
+        LevelPage::updateDynamicPage(level);
         if (!level || level->m_levelID <= 0) return;
+
         m_fields->m_levelID = level->m_levelID;
 
         if (!MainLevelManager::get().isAuthorizedAdmin()) return;
@@ -97,17 +99,6 @@ class $modify(CustomLevelPage, LevelPage) {
         pencilBtn->setID("admin-pencil-btn");
         pencilBtn->setPosition({ winSize.width / 2.f + 195.f, winSize.height / 2.f + 55.f });
         menu->addChild(pencilBtn);
-    }
-
-    bool init(GJGameLevel* level) {
-        if (!LevelPage::init(level)) return false;
-        setupAdminButtons(level);
-        return true;
-    }
-
-    void updateDynamicPage(GJGameLevel* level) {
-        LevelPage::updateDynamicPage(level);
-        setupAdminButtons(level);
     }
 
     void onAdminEditLevel(CCObject*) {
