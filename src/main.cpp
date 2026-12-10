@@ -11,6 +11,19 @@
 
 using namespace geode::prelude;
 
+static GJDifficulty intToDifficulty(int diff) {
+    switch (diff) {
+        case 1: return GJDifficulty::Easy;
+        case 2: return GJDifficulty::Normal;
+        case 3: return GJDifficulty::Hard;
+        case 4: return GJDifficulty::Harder;
+        case 5: return GJDifficulty::Insane;
+        case 6: return GJDifficulty::Demon;
+        case 7: return GJDifficulty::Auto;
+        default: return GJDifficulty::NA;
+    }
+}
+
 // 1. Apply synced overrides to main levels
 class $modify(CustomLevelTools, LevelTools) {
     static GJGameLevel* getLevel(int id, bool noString) {
@@ -37,7 +50,7 @@ class $modify(CustomLevelTools, LevelTools) {
                 } else {
                     level->m_autoLevel = false;
                     level->m_demon = 0;
-                    level->m_difficulty = static_cast<GJDifficulty>(ov->difficulty);
+                    level->m_difficulty = intToDifficulty(ov->difficulty);
                 }
             }
             if (ov->hasSong) {
