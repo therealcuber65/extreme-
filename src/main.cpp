@@ -4,7 +4,6 @@
 #include <Geode/modify/LevelSelectLayer.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
 #include <Geode/modify/EditorPauseLayer.hpp>
-#include <Geode/modify/PlayLayer.hpp>
 
 #include "MainLevelManager.hpp"
 #include "MainLevelPopup.hpp"
@@ -147,8 +146,10 @@ class $modify(CustomLevelSelectLayer, LevelSelectLayer) {
 
     void applyCustomBg(int levelID) {
         if (auto ov = MainLevelManager::get().getOverride(levelID)) {
-            if (ov->hasBgColor && m_background) {
-                m_background->setColor(ov->bgColor);
+            if (ov->hasBgColor) {
+                if (auto bg = typeinfo_cast<CCSprite*>(this->getChildByID("background"))) {
+                    bg->setColor(ov->bgColor);
+                }
             }
         }
     }
@@ -160,7 +161,7 @@ class $modify(CustomLevelInfoLayer, LevelInfoLayer) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
 
         if (!MainLevelManager::get().isAuthorizedAdmin()) return true;
-        if (!level || level->m_levelType != GJLevelType::Local) return true;
+        if (!level || level->m_levelType != GJLevelType::Main) return true;
 
         if (auto leftMenu = this->getChildByID("left-side-menu")) {
             if (auto oldEdit = leftMenu->getChildByID("edit-button")) {
@@ -215,15 +216,5 @@ class $modify(CustomEditorPauseLayer, EditorPauseLayer) {
                 CCTransitionFade::create(0.3f, LevelSelectLayer::scene(mainID - 1))
             );
         }
-    }
-};
-
-// 6. Bypass RobTop's main level anti-tamper check so custom main levels never kick players out
-class $modify(CustomPlayLayer, PlayLayer) {
-    void verifyLevelIntegrity(gd::string verifyString, int levelID) {
-        if (MainLevelManager::get().getOverride(levelID) != nullptr) {
-            return;
-        }
-        PlayLayer::verifyLevelIntegrity(verifyString, levelID);
     }
 };
