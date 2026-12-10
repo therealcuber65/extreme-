@@ -1,220 +1,180 @@
-#include <Geode/Geode.hpp>
-#include <Geode/modify/LevelTools.hpp>
-#include <Geode/modify/LevelPage.hpp>
-#include <Geode/modify/LevelSelectLayer.hpp>
-#include <Geode/modify/LevelInfoLayer.hpp>
-#include <Geode/modify/EditorPauseLayer.hpp>
+    m_colorSwatch = CCSprite::createWithSpriteFrameName("GJ_colorBtn_001.png");
+    m_colorSwatch->setScale(0.75f);
+    m_colorSwatch->setColor(m_bgColor);
+    auto colorBtn = CCMenuItemSpriteExtra::create(m_colorSwatch, this, menu_selector(MainLevelPopup::onPickColor));
+    colorBtn->setPosition({ -145.f, 0.f });
+    bottomMenu->addChild(colorBtn);
 
-#include "MainLevelManager.hpp"
-#include "MainLevelPopup.hpp"
+    auto defSpr = ButtonSprite::create("Default", "goldFont.fnt", "GJ_button_04.png", 0.65f);
+    auto defBtn = CCMenuItemSpriteExtra::create(defSpr, this, menu_selector(MainLevelPopup::onDefaultColor));
+    defBtn->setPosition({ -75.f, 0.f });
+    bottomMenu->addChild(defBtn);
 
-using namespace geode::prelude;
+    auto applySpr = ButtonSprite::create("Apply", "goldFont.fnt", "GJ_button_01.png", 0.85f);
+    auto applyBtn = CCMenuItemSpriteExtra::create(applySpr, this, menu_selector(MainLevelPopup::onApply));
+    applyBtn->setPosition({ 95.f, 0.f });
+    bottomMenu->addChild(applyBtn);
 
-static GJDifficulty intToDifficulty(int diff) {
-    switch (diff) {
-        case 1: return GJDifficulty::Easy;
-        case 2: return GJDifficulty::Normal;
-        case 3: return GJDifficulty::Hard;
-        case 4: return GJDifficulty::Harder;
-        case 5: return GJDifficulty::Insane;
-        case 6: return GJDifficulty::Demon;
-        case 7: return GJDifficulty::Auto;
-        default: return GJDifficulty::NA;
+    return true;
+}
+
+void MainLevelPopup::refreshDifficultyUI() {
+    for (int i = 0; i < (int)m_diffButtons.size(); ++i) {
+        auto spr = static_cast<CCSprite*>(m_diffButtons[i]->getNormalImage());
+        if (i == m_selectedDiff) {
+            spr->setColor({ 255, 255, 255 });
+            spr->setScale(0.76f);
+        } else {
+            spr->setColor({ 110, 110, 110 });
+            spr->setScale(0.65f);
+        }
+    }
+
+    if (m_demonFaceSprite) {
+        const char* frame = "difficulty_06_btn_001.png";
+        switch (m_selectedDemonDiff) {
+            case 3: frame = "difficulty_07_btn_001.png"; break;
+            case 4: frame = "difficulty_08_btn_001.png"; break;
+            case 5: frame = "difficulty_09_btn_001.png"; break;
+            case 6: frame = "difficulty_10_btn_001.png"; break;
+            default: frame = "difficulty_06_btn_001.png"; break;
+        }
+        if (auto newFrame = CCSpriteFrameCache::sharedSpriteFrameCache()->spriteFrameByName(frame)) {
+            m_demonFaceSprite->setDisplayFrame(newFrame);
+        }
     }
 }
 
-// 1. Apply synced overrides to main levels
-class $modify(CustomLevelTools, LevelTools) {
-    static GJGameLevel* getLevel(int id, bool noString) {
-        auto level = LevelTools::getLevel(id, noString);
-        if (!level) return level;
-
-        if (auto ov = MainLevelManager::get().getOverride(id)) {
-            if (ov->hasName && !ov->levelName.empty()) {
-                level->m_levelName = ov->levelName;
-            }
-            if (ov->hasDesc) {
-                level->m_levelDesc = ov->levelDesc;
-            }
-            if (ov->hasDifficulty) {
-                if (ov->difficulty == 7) {
-                    level->m_autoLevel = true;
-                    level->m_demon = 0;
-                    level->m_difficulty = GJDifficulty::Auto;
-                } else if (ov->difficulty == 6) {
-                    level->m_autoLevel = false;
-                    level->m_demon = 1;
-                    level->m_demonDifficulty = ov->demonDifficulty;
-                    level->m_difficulty = GJDifficulty::Demon;
-                } else {
-                    level->m_autoLevel = false;
-                    level->m_demon = 0;
-                    level->m_difficulty = intToDifficulty(ov->difficulty);
-                }
-            }
-            if (ov->hasSong) {
-                if (ov->songID > 0) {
-                    level->m_songID = ov->songID;
-                } else {
-                    level->m_songID = 0;
-                    level->m_audioTrack = ov->audioTrack;
-                }
-            }
-            if (!noString && ov->hasLevelString && !ov->levelString.empty()) {
-                level->m_levelString = ov->levelString;
-            }
-        }
-        return level;
+void MainLevelPopup::onSelectDiff(CCObject* sender) {
+    int idx = sender->getTag();
+    m_selectedDiff = idx;
+    refreshDifficultyUI();
+    if (idx == 6) {
+        openDemonSubPopup();
     }
-};
+}
 
-// 2. Add semi-transparent Left Editor Button & Right Pencil Button on Main Level Cards (Account 72 only)
-class $modify(CustomLevelPage, LevelPage) {
-    struct Fields {
-        int m_levelID = 0;
-    };
+void MainLevelPopup::openDemonSubPopup() {
+    DemonSubPopup::create(this, m_selectedDemonDiff)->show();
+}
 
-    void updateDynamicPage(GJGameLevel* level) {
-        LevelPage::updateDynamicPage(level);
-        if (!level || level->m_levelID <= 0) return;
+void MainLevelPopup::setDemonDifficulty(int demonDiff) {
+    m_selectedDemonDiff = demonDiff;
+    m_selectedDiff = 6;
+    refreshDifficultyUI();
+}
 
-        m_fields->m_levelID = level->m_levelID;
+void MainLevelPopup::refreshSongModeUI() {
+    m_normalSongNode->setVisible(!m_isCustomSong);
+    m_customSongNode->setVisible(m_isCustomSong);
 
-        if (!MainLevelManager::get().isAuthorizedAdmin()) return;
-        if (this->getChildByID("admin-main-level-menu")) return;
+    auto normSpr = static_cast<ButtonSprite*>(m_normalSongTab->getNormalImage());
+    auto custSpr = static_cast<ButtonSprite*>(m_customSongTab->getNormalImage());
+    normSpr->updateBGImage(m_isCustomSong ? "GJ_button_04.png" : "GJ_button_01.png");
+    custSpr->updateBGImage(m_isCustomSong ? "GJ_button_01.png" : "GJ_button_04.png");
+}
 
-        auto winSize = CCDirector::sharedDirector()->getWinSize();
+void MainLevelPopup::onSongModeNormal(CCObject*) {
+    m_isCustomSong = false;
+    refreshSongModeUI();
+}
 
-        auto menu = CCMenu::create();
-        menu->setID("admin-main-level-menu");
-        menu->setPosition({ 0.f, 0.f });
-        this->addChild(menu, 20);
+void MainLevelPopup::onSongModeCustom(CCObject*) {
+    m_isCustomSong = true;
+    refreshSongModeUI();
+}
 
-        // Left semi-transparent Editor button (left of the level card, above the white page arrow)
-        auto editSpr = CCSprite::createWithSpriteFrameName("GJ_editBtn_001.png");
-        editSpr->setScale(0.55f);
-        editSpr->setOpacity(125);
-        auto editBtn = CCMenuItemSpriteExtra::create(
-            editSpr, this, menu_selector(CustomLevelPage::onAdminEditLevel)
-        );
-        editBtn->setID("admin-edit-btn");
-        editBtn->setPosition({ winSize.width / 2.f - 195.f, winSize.height / 2.f + 55.f });
-        menu->addChild(editBtn);
+void MainLevelPopup::refreshNormalSongLabel() {
+    auto title = LevelTools::getAudioTitle(m_audioTrack);
+    m_normalSongLabel->setString(fmt::format("{}: {}", m_audioTrack + 1, title).c_str());
+}
 
-        // Right semi-transparent Pencil button (right of the level card, above the white page arrow)
-        auto pencilSpr = CCSprite::createWithSpriteFrameName("GJ_editModeBtn_001.png");
-        pencilSpr->setScale(0.75f);
-        pencilSpr->setOpacity(125);
-        auto pencilBtn = CCMenuItemSpriteExtra::create(
-            pencilSpr, this, menu_selector(CustomLevelPage::onAdminSettingsPopup)
-        );
-        pencilBtn->setID("admin-pencil-btn");
-        pencilBtn->setPosition({ winSize.width / 2.f + 195.f, winSize.height / 2.f + 55.f });
-        menu->addChild(pencilBtn);
+void MainLevelPopup::onPrevTrack(CCObject*) {
+    m_audioTrack = (m_audioTrack <= 0) ? 21 : (m_audioTrack - 1);
+    refreshNormalSongLabel();
+}
+
+void MainLevelPopup::onNextTrack(CCObject*) {
+    m_audioTrack = (m_audioTrack >= 21) ? 0 : (m_audioTrack + 1);
+    refreshNormalSongLabel();
+}
+
+void MainLevelPopup::rebuildCustomSongWidget() {
+    if (m_songWidget) {
+        m_songWidget->removeFromParent();
+        m_songWidget = nullptr;
     }
+    if (m_songID <= 0) return;
 
-    void onAdminEditLevel(CCObject*) {
-        if (m_fields->m_levelID > 0) {
-            MainLevelManager::get().openMainLevelEditor(m_fields->m_levelID);
-        }
+    auto songInfo = SongInfoObject::create(m_songID);
+    m_songWidget = CustomSongWidget::create(
+        songInfo, nullptr, false, false, true, false, false, false, 0
+    );
+    if (m_songWidget) {
+        m_songWidget->setScale(0.45f);
+        m_songWidget->setPosition({ 65.f, 0.f });
+        m_customSongNode->addChild(m_songWidget);
     }
+}
 
-    void onAdminSettingsPopup(CCObject*) {
-        if (m_fields->m_levelID > 0) {
-            MainLevelPopup::create(m_fields->m_levelID)->show();
-        }
+void MainLevelPopup::onPickColor(CCObject*) {
+    auto popup = ColorSelectPopup::create(nullptr, nullptr, nullptr);
+    if (popup) {
+        popup->m_delegate = this;
+        popup->show();
     }
-};
+}
 
-// 3. Fetch live updates when opening Main Levels & apply custom background color per page
-class $modify(CustomLevelSelectLayer, LevelSelectLayer) {
-    bool init(int page) {
-        if (!LevelSelectLayer::init(page)) return false;
-
-        MainLevelManager::get().fetchFromGitHub([](bool updated) {});
-
-        applyCustomBg(page + 1);
-        return true;
+void MainLevelPopup::colorSelectClosed(CCNode* popup) {
+    if (auto colorPopup = typeinfo_cast<ColorSelectPopup*>(popup)) {
+        m_hasCustomBg = true;
+        m_bgColor = colorPopup->m_colorPicker->getColorValue();
+        m_colorSwatch->setColor(m_bgColor);
     }
+}
 
-    void scrollLayerMoved(CCPoint pos) {
-        LevelSelectLayer::scrollLayerMoved(pos);
-        if (m_scrollLayer) {
-            applyCustomBg(m_scrollLayer->m_page + 1);
-        }
+void MainLevelPopup::onDefaultColor(CCObject*) {
+    m_hasCustomBg = false;
+    m_bgColor = { 40, 125, 255 };
+    m_colorSwatch->setColor(m_bgColor);
+    MainLevelManager::get().resetBgColor(m_levelID);
+    Notification::create("Background color reset to default", NotificationIcon::Info)->show();
+}
+
+void MainLevelPopup::onApply(CCObject*) {
+    auto& mgr = MainLevelManager::get();
+    auto& ov = mgr.getOrCreateOverride(m_levelID);
+
+    ov.hasName = true;
+    ov.levelName = m_nameInput->getString();
+
+    ov.hasDesc = true;
+    ov.levelDesc = m_descInput->getString();
+
+    ov.hasDifficulty = true;
+    ov.difficulty = m_selectedDiff;
+    ov.demonDifficulty = m_selectedDemonDiff;
+
+    ov.hasSong = true;
+    if (m_isCustomSong) {
+        ov.songID = m_songID;
+    } else {
+        ov.songID = 0;
+        ov.audioTrack = m_audioTrack;
     }
 
-    void applyCustomBg(int levelID) {
-        if (auto ov = MainLevelManager::get().getOverride(levelID)) {
-            if (ov->hasBgColor) {
-                if (auto bg = typeinfo_cast<CCSprite*>(this->getChildByID("background"))) {
-                    bg->setColor(ov->bgColor);
-                }
-            }
-        }
-    }
-};
-
-// 4. Replace Moderator Editor button in LevelInfoLayer with clean Admin Editor button (Account 72 only)
-class $modify(CustomLevelInfoLayer, LevelInfoLayer) {
-    bool init(GJGameLevel* level, bool challenge) {
-        if (!LevelInfoLayer::init(level, challenge)) return false;
-
-        if (!MainLevelManager::get().isAuthorizedAdmin()) return true;
-        if (!level || level->m_levelType != GJLevelType::Main) return true;
-
-        if (auto leftMenu = this->getChildByID("left-side-menu")) {
-            if (auto oldEdit = leftMenu->getChildByID("edit-button")) {
-                oldEdit->removeFromParent();
-            }
-
-            auto editSpr = CCSprite::createWithSpriteFrameName("GJ_editBtn_001.png");
-            editSpr->setScale(0.85f);
-            auto editBtn = CCMenuItemSpriteExtra::create(
-                editSpr, this, menu_selector(CustomLevelInfoLayer::onAdminLevelInfoEdit)
-            );
-            editBtn->setID("admin-info-edit-btn");
-            leftMenu->addChild(editBtn);
-            leftMenu->updateLayout();
-        }
-
-        return true;
+    ov.hasBgColor = m_hasCustomBg;
+    if (m_hasCustomBg) {
+        ov.bgColor = m_bgColor;
     }
 
-    void onAdminLevelInfoEdit(CCObject*) {
-        if (m_level) {
-            MainLevelManager::get().openMainLevelEditor(m_level->m_levelID);
-        }
-    }
-};
-
-// 5. Auto-sync levelString immediately when Account 72 saves inside the Editor
-class $modify(CustomEditorPauseLayer, EditorPauseLayer) {
-    void saveLevel() {
-        EditorPauseLayer::saveLevel();
-
-        int mainID = MainLevelManager::get().getCurrentlyEditingMainLevel();
-        if (mainID > 0 && MainLevelManager::get().isAuthorizedAdmin() && m_editorLayer && m_editorLayer->m_level) {
-            auto& mgr = MainLevelManager::get();
-            auto& ov = mgr.getOrCreateOverride(mainID);
-            ov.hasLevelString = true;
-            ov.levelString = m_editorLayer->m_level->m_levelString;
-
-            mgr.pushToGitHub([](bool ok, std::string msg) {
-                Notification::create(msg, ok ? NotificationIcon::Success : NotificationIcon::Error)->show();
-            });
-        }
-    }
-
-    void onExitEditor(CCObject* sender) {
-        int mainID = MainLevelManager::get().getCurrentlyEditingMainLevel();
-        MainLevelManager::get().setCurrentlyEditingMainLevel(0);
-        EditorPauseLayer::onExitEditor(sender);
-
-        if (mainID > 0) {
+    mgr.pushToGitHub([this](bool ok, std::string msg) {
+        Notification::create(msg, ok ? NotificationIcon::Success : NotificationIcon::Error)->show();
+        if (ok) {
+            this->onClose(nullptr);
             CCDirector::sharedDirector()->replaceScene(
-                CCTransitionFade::create(0.3f, LevelSelectLayer::scene(mainID - 1))
+                CCTransitionFade::create(0.3f, LevelSelectLayer::scene(m_levelID - 1))
             );
         }
-    }
-};
+    });
+}
