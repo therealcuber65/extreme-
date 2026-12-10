@@ -1,20 +1,24 @@
 {
-    "geode": "5.11.2",
-    "gd": {
-        "win": "2.2081",
-        "android": "2.2081"
-    },
-    "version": "v1.0.0",
-    "id": "therealcuber65.extreme_difficulty",
-    "name": "Extreme Difficulty",
-    "developer": "therealcuber65",
-    "description": "Adds a 15-star custom difficulty",
-    "dependencies": {
-        "geode.node-ids": ">=1.0.0"
-    },
-    "resources": {
-        "files": [
-            "resources/list_demon.png"
-        ]
-    }
+	"geode": "5.0.0-beta.1",
+	"gd": {
+		"win": "2.2081",
+		"android": "2.2081"
+	},
+	"id": "therealcuber65.main-level-editor",
+	"name": "GDPS Main Level Editor",
+	"version": "v1.0.0",
+	"developer": "therealcuber65",
+	"description": "In-game main level editor and live sync for TheCuber GDPS",
+	"repository": "https://github.com",
+	"dependencies": {
+		"geode.node-ids": ">=v1.20.0"
+	},
+	"settings": {
+		"github-token": {
+			"type": "string",
+			"name": "Admin GitHub Token",
+			"description": "Personal Access Token for Account ID 72 to sync main level edits live.",
+			"default": ""
+		}
+	}
 }
