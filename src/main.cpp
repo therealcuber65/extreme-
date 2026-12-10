@@ -1,144 +1,225 @@
 #include <Geode/Geode.hpp>
-#include <Geode/modify/GJDifficultySprite.hpp>
-#include <Geode/modify/LevelCell.hpp>
+#include <Geode/modify/LevelTools.hpp>
+#include <Geode/modify/LevelPage.hpp>
+#include <Geode/modify/LevelSelectLayer.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
+#include <Geode/modify/EditorPauseLayer.hpp>
+#include <Geode/modify/PlayLayer.hpp>
+
+#include "MainLevelManager.hpp"
+#include "MainLevelPopup.hpp"
 
 using namespace geode::prelude;
 
-bool isCustom15StarLevel(GJGameLevel* level) {
-    return level && level->m_stars == 15 && level->m_levelID != 169;
-}
+// 1. Apply synced overrides to main levels
+class $modify(CustomLevelTools, LevelTools) {
+    static GJGameLevel* getLevel(int id, bool noString) {
+        auto level = LevelTools::getLevel(id, noString);
+        if (!level) return level;
 
-void applyCustom15StarFace(GJDifficultySprite* diffSprite, float scaleMult, float yOffset) {
-    if (!diffSprite) return;
-
-    diffSprite->setOpacity(0);
-
-    if (diffSprite->getChildByID("custom-15-face"_spr)) return;
-
-    auto imgPath = Mod::get()->getResourcesDir() / "resources" / "list_demon.png";
-    if (!std::filesystem::exists(imgPath)) {
-        imgPath = Mod::get()->getResourcesDir() / "list_demon.png";
-    }
-
-    if (auto customSprite = CCSprite::create(imgPath.string().c_str())) {
-        customSprite->setID("custom-15-face"_spr);
-        customSprite->setZOrder(1);
-
-        auto targetSize = diffSprite->getContentSize();
-        auto imgSize = customSprite->getContentSize();
-        if (imgSize.width > 0 && imgSize.height > 0) {
-            float scaleX = targetSize.width / imgSize.width;
-            float scaleY = targetSize.height / imgSize.height;
-            customSprite->setScale(std::min(scaleX, scaleY) * scaleMult);
+        if (auto ov = MainLevelManager::get().getOverride(id)) {
+            if (ov->hasName && !ov->levelName.empty()) {
+                level->m_levelName = ov->levelName;
+            }
+            if (ov->hasDesc) {
+                level->m_levelDesc = ov->levelDesc;
+            }
+            if (ov->hasDifficulty) {
+                if (ov->difficulty == 7) {
+                    level->m_autoLevel = true;
+                    level->m_demon = 0;
+                    level->m_difficulty = GJDifficulty::Auto;
+                } else if (ov->difficulty == 6) {
+                    level->m_autoLevel = false;
+                    level->m_demon = 1;
+                    level->m_demonDifficulty = ov->demonDifficulty;
+                    level->m_difficulty = GJDifficulty::Demon;
+                } else {
+                    level->m_autoLevel = false;
+                    level->m_demon = 0;
+                    level->m_difficulty = static_cast<GJDifficulty>(ov->difficulty);
+                }
+            }
+            if (ov->hasSong) {
+                if (ov->songID > 0) {
+                    level->m_songID = ov->songID;
+                } else {
+                    level->m_songID = 0;
+                    level->m_audioTrack = ov->audioTrack;
+                }
+            }
+            if (!noString && ov->hasLevelString && !ov->levelString.empty()) {
+                level->m_levelString = ov->levelString;
+            }
         }
-
-        customSprite->setPosition({ targetSize.width / 2.f, targetSize.height / 2.f + yOffset });
-        diffSprite->addChild(customSprite);
+        return level;
     }
-}
+};
 
-void addShadowedLabel(CCNode* parent, const char* text, const char* id, CCPoint pos, float scale) {
-    auto shadow = CCLabelBMFont::create(text, "bigFont.fnt");
-    shadow->setID("custom-15-shadow"_spr);
-    shadow->setScale(scale);
-    shadow->setColor({ 0, 0, 0 });
-    shadow->setOpacity(75);
-    shadow->setZOrder(9);
-    shadow->setPosition({ pos.x + 1.0f, pos.y - 1.0f });
-    parent->addChild(shadow);
+// 2. Add semi-transparent Left Editor Button & Right Pencil Button on Main Level Cards (Account 72 only)
+class $modify(CustomLevelPage, LevelPage) {
+    struct Fields {
+        int m_levelID = 0;
+    };
 
-    auto label = CCLabelBMFont::create(text, "bigFont.fnt");
-    label->setID(id);
-    label->setScale(scale);
-    label->setZOrder(10);
-    label->setPosition(pos);
-    parent->addChild(label);
-}
+    void setupAdminButtons(GJGameLevel* level) {
+        if (!level || level->m_levelID <= 0) return;
+        m_fields->m_levelID = level->m_levelID;
 
-void applyCustom15StarCellLabel(CCNode* diffContainer, GJDifficultySprite* diffSprite) {
-    if (!diffContainer || !diffSprite) return;
+        if (!MainLevelManager::get().isAuthorizedAdmin()) return;
+        if (this->getChildByID("admin-main-level-menu")) return;
 
-    if (auto demonLabel = diffContainer->getChildByID("demon-label")) {
-        demonLabel->setVisible(false);
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+
+        auto menu = CCMenu::create();
+        menu->setID("admin-main-level-menu");
+        menu->setPosition({ 0.f, 0.f });
+        this->addChild(menu, 20);
+
+        // Left semi-transparent Editor button (left of the level card, above the white page arrow)
+        auto editSpr = CCSprite::createWithSpriteFrameName("GJ_editBtn_001.png");
+        editSpr->setScale(0.55f);
+        editSpr->setOpacity(125);
+        auto editBtn = CCMenuItemSpriteExtra::create(
+            editSpr, this, menu_selector(CustomLevelPage::onAdminEditLevel)
+        );
+        editBtn->setID("admin-edit-btn");
+        editBtn->setPosition({ winSize.width / 2.f - 195.f, winSize.height / 2.f + 55.f });
+        menu->addChild(editBtn);
+
+        // Right semi-transparent Pencil button (right of the level card, above the white page arrow)
+        auto pencilSpr = CCSprite::createWithSpriteFrameName("GJ_editModeBtn_001.png");
+        pencilSpr->setScale(0.75f);
+        pencilSpr->setOpacity(125);
+        auto pencilBtn = CCMenuItemSpriteExtra::create(
+            pencilSpr, this, menu_selector(CustomLevelPage::onAdminSettingsPopup)
+        );
+        pencilBtn->setID("admin-pencil-btn");
+        pencilBtn->setPosition({ winSize.width / 2.f + 195.f, winSize.height / 2.f + 55.f });
+        menu->addChild(pencilBtn);
     }
 
-    if (!diffSprite->getChildByID("custom-15-cell-label"_spr)) {
-        float centerX = diffSprite->getContentSize().width / 2.f;
-        addShadowedLabel(diffSprite, "DEMON", "custom-15-cell-label"_spr, { centerX, 7.5f }, 0.34f);
-    }
-}
-
-void applyCustom15StarLabel(LevelInfoLayer* layer) {
-    if (!layer) return;
-
-    if (auto demonLabel = layer->getChildByID("demon-label")) {
-        demonLabel->setVisible(false);
+    bool init(GJGameLevel* level) {
+        if (!LevelPage::init(level)) return false;
+        setupAdminButtons(level);
+        return true;
     }
 
-    if (auto diffSprite = typeinfo_cast<GJDifficultySprite*>(layer->getChildByID("difficulty-sprite"))) {
-        if (!diffSprite->getChildByID("custom-15-label-top"_spr)) {
-            float centerX = diffSprite->getContentSize().width / 2.f;
-            addShadowedLabel(diffSprite, "LIST", "custom-15-label-top"_spr, { centerX, 13.0f }, 0.36f);
-            addShadowedLabel(diffSprite, "DEMON", "custom-15-label-bottom"_spr, { centerX, 1.5f }, 0.36f);
+    void updateDynamicPage(GJGameLevel* level) {
+        LevelPage::updateDynamicPage(level);
+        setupAdminButtons(level);
+    }
+
+    void onAdminEditLevel(CCObject*) {
+        if (m_fields->m_levelID > 0) {
+            MainLevelManager::get().openMainLevelEditor(m_fields->m_levelID);
         }
     }
-}
 
-class $modify(MyGJDifficultySprite, GJDifficultySprite) {
-    void updateDifficultyFrame(int difficulty, GJDifficultyName name) {
-        GJDifficultySprite::updateDifficultyFrame(difficulty, name);
-        if (this->getChildByID("custom-15-face"_spr)) {
-            this->setOpacity(0);
-        }
-    }
-
-    void updateFeatureState(GJFeatureState state) {
-        GJDifficultySprite::updateFeatureState(state);
-        if (this->getChildByID("custom-15-face"_spr)) {
-            this->setOpacity(0);
+    void onAdminSettingsPopup(CCObject*) {
+        if (m_fields->m_levelID > 0) {
+            MainLevelPopup::create(m_fields->m_levelID)->show();
         }
     }
 };
 
-class $modify(MyLevelCell, LevelCell) {
-    void loadFromLevel(GJGameLevel* level) {
-        LevelCell::loadFromLevel(level);
-        if (isCustom15StarLevel(level)) {
-            if (auto diffContainer = this->m_mainLayer->getChildByID("difficulty-container")) {
-                if (auto diffSprite = typeinfo_cast<GJDifficultySprite*>(diffContainer->getChildByID("difficulty-sprite"))) {
-                    applyCustom15StarFace(diffSprite, 1.02f, 7.2f);
-                    applyCustom15StarCellLabel(diffContainer, diffSprite);
-                }
+// 3. Fetch live updates when opening Main Levels & apply custom background color per page
+class $modify(CustomLevelSelectLayer, LevelSelectLayer) {
+    bool init(int page) {
+        if (!LevelSelectLayer::init(page)) return false;
+
+        MainLevelManager::get().fetchFromGitHub([](bool updated) {});
+
+        applyCustomBg(page + 1);
+        return true;
+    }
+
+    void scrollLayerMoved(CCPoint pos) {
+        LevelSelectLayer::scrollLayerMoved(pos);
+        if (m_scrollLayer) {
+            applyCustomBg(m_scrollLayer->m_page + 1);
+        }
+    }
+
+    void applyCustomBg(int levelID) {
+        if (auto ov = MainLevelManager::get().getOverride(levelID)) {
+            if (ov->hasBgColor && m_background) {
+                m_background->setColor(ov->bgColor);
             }
         }
     }
 };
 
-class $modify(MyLevelInfoLayer, LevelInfoLayer) {
-    void applyAll15StarVisuals() {
-        if (!isCustom15StarLevel(this->m_level)) return;
-
-        if (auto diffSprite = typeinfo_cast<GJDifficultySprite*>(this->getChildByID("difficulty-sprite"))) {
-            applyCustom15StarFace(diffSprite, 0.85f, 7.25f);
-            applyCustom15StarLabel(this);
-            diffSprite->setPositionY(diffSprite->getPositionY() + 3.f);
-        }
-    }
-
+// 4. Replace Moderator Editor button in LevelInfoLayer with clean Admin Editor button (Account 72 only)
+class $modify(CustomLevelInfoLayer, LevelInfoLayer) {
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
-        this->applyAll15StarVisuals();
+
+        if (!MainLevelManager::get().isAuthorizedAdmin()) return true;
+        if (!level || level->m_levelType != GJLevelType::Local) return true;
+
+        if (auto leftMenu = this->getChildByID("left-side-menu")) {
+            if (auto oldEdit = leftMenu->getChildByID("edit-button")) {
+                oldEdit->removeFromParent();
+            }
+
+            auto editSpr = CCSprite::createWithSpriteFrameName("GJ_editBtn_001.png");
+            editSpr->setScale(0.85f);
+            auto editBtn = CCMenuItemSpriteExtra::create(
+                editSpr, this, menu_selector(CustomLevelInfoLayer::onAdminLevelInfoEdit)
+            );
+            editBtn->setID("admin-info-edit-btn");
+            leftMenu->addChild(editBtn);
+            leftMenu->updateLayout();
+        }
+
         return true;
     }
 
-    void levelDownloadFinished(GJGameLevel* level) {
-        LevelInfoLayer::levelDownloadFinished(level);
-        this->applyAll15StarVisuals();
+    void onAdminLevelInfoEdit(CCObject*) {
+        if (m_level) {
+            MainLevelManager::get().openMainLevelEditor(m_level->m_levelID);
+        }
+    }
+};
+
+// 5. Auto-sync levelString immediately when Account 72 saves inside the Editor
+class $modify(CustomEditorPauseLayer, EditorPauseLayer) {
+    void saveLevel() {
+        EditorPauseLayer::saveLevel();
+
+        int mainID = MainLevelManager::get().getCurrentlyEditingMainLevel();
+        if (mainID > 0 && MainLevelManager::get().isAuthorizedAdmin() && m_editorLayer && m_editorLayer->m_level) {
+            auto& mgr = MainLevelManager::get();
+            auto& ov = mgr.getOrCreateOverride(mainID);
+            ov.hasLevelString = true;
+            ov.levelString = m_editorLayer->m_level->m_levelString;
+
+            mgr.pushToGitHub([](bool ok, std::string msg) {
+                Notification::create(msg, ok ? NotificationIcon::Success : NotificationIcon::Error)->show();
+            });
+        }
     }
 
-    void updateLabelValues() {
-        LevelInfoLayer::updateLabelValues();
-        this->applyAll15StarVisuals();
+    void onExitEditor(CCObject* sender) {
+        int mainID = MainLevelManager::get().getCurrentlyEditingMainLevel();
+        MainLevelManager::get().setCurrentlyEditingMainLevel(0);
+        EditorPauseLayer::onExitEditor(sender);
+
+        if (mainID > 0) {
+            CCDirector::sharedDirector()->replaceScene(
+                CCTransitionFade::create(0.3f, LevelSelectLayer::scene(mainID - 1))
+            );
+        }
+    }
+};
+
+// 6. Bypass RobTop's main level anti-tamper check so custom main levels never kick players out
+class $modify(CustomPlayLayer, PlayLayer) {
+    void verifyLevelIntegrity(gd::string verifyString, int levelID) {
+        if (MainLevelManager::get().getOverride(levelID) != nullptr) {
+            return;
+        }
+        PlayLayer::verifyLevelIntegrity(verifyString, levelID);
     }
 };
